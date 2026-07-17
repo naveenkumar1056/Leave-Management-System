@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Account — LeaveFlow</title>
+  <meta name="description" content="Create your LeaveFlow account and start managing leaves." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-bg"></div>
+
+<div class="login-page">
+  <!-- Visual Side -->
+  <div class="login-visual">
+    <div class="login-visual-content">
+      <div class="login-visual-icon">🌿</div>
+      <h1>Join LeaveFlow</h1>
+      <p>Get started in seconds. Create your account and streamline leave management for your team.</p>
+      <div class="login-features">
+        <div class="login-feature">
+          <div class="login-feature-icon">🚀</div>
+          <span>Quick setup — ready in minutes</span>
+        </div>
+        <div class="login-feature">
+          <div class="login-feature-icon">📊</div>
+          <span>Full leave history &amp; analytics</span>
+        </div>
+        <div class="login-feature">
+          <div class="login-feature-icon">🔒</div>
+          <span>Enterprise-grade security</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Form Side -->
+  <div class="login-form-side">
+    <div class="login-card">
+      <h2>Create Account</h2>
+      <p class="subtitle">Fill in the details to get started</p>
+
+      <div id="alert-container"></div>
+
+      <form id="signup-form" novalidate>
+        <div class="form-group">
+          <label for="name">Full Name</label>
+          <input type="text" id="name" name="name" placeholder="John Doe" required autocomplete="name" />
+        </div>
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" name="email" placeholder="you@company.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" placeholder="Min. 6 characters" required autocomplete="new-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="signup-btn">
+          <span id="signup-btn-text">Create Account</span>
+        </button>
+      </form>
+
+      <div class="auth-switch">
+        Already have an account?
+        <a href="login.html" class="auth-link">Sign in →</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  const user = JSON.parse(sessionStorage.getItem('lms_user') || 'null');
+  if (user) {
+    window.location.href = user.role === 'ADMIN' ? 'admin-dashboard.html' : 'employee-dashboard.html';
+  }
+
+  document.getElementById('signup-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn  = document.getElementById('signup-btn');
+    const text = document.getElementById('signup-btn-text');
+    clearAlert('alert-container');
+
+    const name     = document.getElementById('name').value.trim();
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+
+    if (!name || !email || !password) {
+      showAlert('alert-container', 'error', '⚠️ Please fill in all fields.');
+      return;
+    }
+    if (password.length < 6) {
+      showAlert('alert-container', 'error', '⚠️ Password must be at least 6 characters.');
+      return;
+    }
+
+    btn.disabled = true;
+    text.textContent = 'Creating account…';
+
+    try {
+      const res  = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, email, password })
+      });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.message || 'Registration failed');
+
+      sessionStorage.setItem('lms_user', JSON.stringify(data));
+      showAlert('alert-container', 'success', '✅ Account created! Redirecting…');
+
+      setTimeout(() => {
+        window.location.href = data.role === 'ADMIN' ? 'admin-dashboard.html' : 'employee-dashboard.html';
+      }, 800);
+    } catch (err) {
+      showAlert('alert-container', 'error', '❌ ' + err.message);
+      btn.disabled = false;
+      text.textContent = 'Create Account';
+    }
+  });
+</script>
+</body>
+</html>

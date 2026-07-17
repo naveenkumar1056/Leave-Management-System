@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — LeaveFlow</title>
+  <meta name="description" content="Sign in to your LeaveFlow account." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-bg"></div>
+
+<div class="login-page">
+  <!-- Visual Side -->
+  <div class="login-visual">
+    <div class="login-visual-content">
+      <div class="login-visual-icon">🌿</div>
+      <h1>LeaveFlow</h1>
+      <p>Your all-in-one platform for seamless leave management. Apply, track, and approve with ease.</p>
+      <div class="login-features">
+        <div class="login-feature">
+          <div class="login-feature-icon">📅</div>
+          <span>Apply for any leave type instantly</span>
+        </div>
+        <div class="login-feature">
+          <div class="login-feature-icon">⚡</div>
+          <span>Real-time approval status tracking</span>
+        </div>
+        <div class="login-feature">
+          <div class="login-feature-icon">🛡️</div>
+          <span>Secure role-based access control</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Form Side -->
+  <div class="login-form-side">
+    <div class="login-card">
+      <h2>Welcome back</h2>
+      <p class="subtitle">Sign in to continue to LeaveFlow</p>
+
+      <div id="alert-container"></div>
+
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label for="email">Email Address</label>
+          <input type="email" id="email" name="email" placeholder="you@company.com" required autocomplete="email" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" placeholder="••••••••" required autocomplete="current-password" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block btn-lg" id="login-btn">
+          <span id="login-btn-text">Sign In</span>
+        </button>
+      </form>
+
+      <div class="auth-switch">
+        Don't have an account?
+        <a href="signup.html" class="auth-link">Create one →</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  // Redirect if already logged in
+  const user = JSON.parse(sessionStorage.getItem('lms_user') || 'null');
+  if (user) {
+    window.location.href = user.role === 'ADMIN' ? 'admin-dashboard.html' : 'employee-dashboard.html';
+  }
+
+  document.getElementById('login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn  = document.getElementById('login-btn');
+    const text = document.getElementById('login-btn-text');
+    clearAlert('alert-container');
+
+    const email    = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+
+    if (!email || !password) {
+      showAlert('alert-container', 'error', '⚠️ Please fill in all fields.');
+      return;
+    }
+
+    btn.disabled = true;
+    text.textContent = 'Signing in…';
+
+    try {
+      const res  = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const data = await res.json();
+
+      if (!res.ok) throw new Error(data.message || 'Invalid credentials');
+
+      sessionStorage.setItem('lms_user', JSON.stringify(data));
+      showAlert('alert-container', 'success', '✅ Login successful! Redirecting…');
+
+      setTimeout(() => {
+        window.location.href = data.role === 'ADMIN' ? 'admin-dashboard.html' : 'employee-dashboard.html';
+      }, 800);
+    } catch (err) {
+      showAlert('alert-container', 'error', '❌ ' + err.message);
+      btn.disabled = false;
+      text.textContent = 'Sign In';
+    }
+  });
+</script>
+</body>
+</html>

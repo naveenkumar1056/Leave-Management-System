@@ -8,25 +8,26 @@ import com.leave.app.entity.User;
 import com.leave.app.exception.ResourceNotFoundException;
 import com.leave.app.repository.UserRepository;
 import com.leave.app.service.AuthService;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
 public class AuthServiceImpl implements AuthService {
 
     private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public AuthServiceImpl(UserRepository userRepository) {
+    public AuthServiceImpl(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     public LoginResponse login(LoginRequest loginRequest) {
+        // Authentication is handled by Spring Security's AuthenticationManager in the controller
+        // Here we just fetch the user to construct the response payload
         User user = userRepository.findByEmail(loginRequest.getEmail())
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with email: " + loginRequest.getEmail()));
-
-        if (!user.getPassword().equals(loginRequest.getPassword())) {
-            throw new IllegalArgumentException("Invalid password");
-        }
 
         return LoginResponse.builder()
                 .id(user.getId())
@@ -45,7 +46,7 @@ public class AuthServiceImpl implements AuthService {
         User user = User.builder()
                 .name(registerRequest.getName())
                 .email(registerRequest.getEmail())
-                .password(registerRequest.getPassword())
+                .password(passwordEncoder.encode(registerRequest.getPassword()))
                 .role(Role.EMPLOYEE)
                 .build();
 

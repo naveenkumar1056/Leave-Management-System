@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apply for Leave — LeaveFlow</title>
+  <meta name="description" content="Submit a leave request." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-bg"></div>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="brand-icon">🌿</div>
+    <span>LeaveFlow</span>
+  </div>
+  <div class="navbar-links">
+    <a href="employee-dashboard.html"><span>Dashboard</span></a>
+    <a href="apply-leave.html" class="nav-link-active"><span>Apply Leave</span></a>
+    <a href="leave-history.html"><span>My History</span></a>
+  </div>
+  <button class="btn-logout" id="logout-btn">🚪 Logout</button>
+</nav>
+
+<div class="page-container">
+  <div class="page-header">
+    <h1 class="page-title">Apply for Leave</h1>
+    <p class="page-subtitle">Fill in the form below to submit your leave request.</p>
+  </div>
+
+  <div style="max-width:620px; margin:0 auto;">
+    <div class="card">
+      <div id="alert-container"></div>
+
+      <form id="leave-form" novalidate>
+        <div class="form-group">
+          <label for="leaveType">Leave Type</label>
+          <select id="leaveType" name="leaveType" required>
+            <option value="" disabled selected>Select leave type</option>
+            <option value="Sick Leave">Sick Leave</option>
+            <option value="Casual Leave">Casual Leave</option>
+            <option value="Annual Leave">Annual Leave</option>
+            <option value="Maternity Leave">Maternity Leave</option>
+            <option value="Paternity Leave">Paternity Leave</option>
+            <option value="Emergency Leave">Emergency Leave</option>
+            <option value="Unpaid Leave">Unpaid Leave</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="startDate">Start Date</label>
+            <input type="date" id="startDate" name="startDate" required />
+          </div>
+          <div class="form-group">
+            <label for="endDate">End Date</label>
+            <input type="date" id="endDate" name="endDate" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="reason">Reason</label>
+          <textarea id="reason" name="reason" placeholder="Briefly describe the reason for your leave…" required></textarea>
+        </div>
+
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <button type="submit" class="btn btn-primary btn-lg" id="submit-btn">
+            <span id="submit-btn-text">➕ Submit Request</span>
+          </button>
+          <a href="employee-dashboard.html" class="btn btn-secondary btn-lg">Cancel</a>
+        </div>
+      </form>
+    </div>
+
+    <!-- Duration Preview -->
+    <div class="card" style="margin-top:16px;" id="duration-card" hidden>
+      <div style="display:flex;align-items:center;gap:16px;">
+        <div class="stat-icon stat-icon--primary" style="margin:0;">📅</div>
+        <div>
+          <div class="stat-value" id="duration-days" style="font-size:1.5rem;">0</div>
+          <div class="stat-label">Days Selected</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  requireAuth('EMPLOYEE');
+  const user = getUser();
+  document.getElementById('logout-btn').addEventListener('click', logout);
+
+  // Set min date to today in local timezone
+  const localDate = new Date();
+  localDate.setMinutes(localDate.getMinutes() - localDate.getTimezoneOffset());
+  const today = localDate.toISOString().split('T')[0];
+  document.getElementById('startDate').min = today;
+  document.getElementById('endDate').min   = today;
+
+  // Duration preview
+  function updateDuration() {
+    const s = document.getElementById('startDate').value;
+    const e = document.getElementById('endDate').value;
+    const card = document.getElementById('duration-card');
+    if (s && e && e >= s) {
+      const days = Math.round((new Date(e) - new Date(s)) / 86400000) + 1;
+      document.getElementById('duration-days').textContent = days;
+      card.hidden = false;
+    } else {
+      card.hidden = true;
+    }
+  }
+
+  document.getElementById('startDate').addEventListener('change', () => {
+    document.getElementById('endDate').min = document.getElementById('startDate').value;
+    updateDuration();
+  });
+  document.getElementById('endDate').addEventListener('change', updateDuration);
+
+  document.getElementById('leave-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearAlert('alert-container');
+
+    const leaveType = document.getElementById('leaveType').value;
+    const startDate = document.getElementById('startDate').value;
+    const endDate   = document.getElementById('endDate').value;
+    const reason    = document.getElementById('reason').value.trim();
+
+    if (!leaveType || !startDate || !endDate || !reason) {
+      showAlert('alert-container', 'error', '⚠️ Please fill in all fields.');
+      return;
+    }
+    if (endDate < startDate) {
+      showAlert('alert-container', 'error', '⚠️ End date must be on or after start date.');
+      return;
+    }
+
+    const btn  = document.getElementById('submit-btn');
+    const text = document.getElementById('submit-btn-text');
+    btn.disabled = true;
+    text.textContent = 'Submitting…';
+
+    try {
+      await apiFetch('/api/leaves', {
+        method: 'POST',
+        body: JSON.stringify({ leaveType, startDate, endDate, reason, userId: user.id })
+      });
+
+      showAlert('alert-container', 'success', '✅ Leave request submitted successfully!');
+      document.getElementById('leave-form').reset();
+      document.getElementById('duration-card').hidden = true;
+
+      setTimeout(() => { window.location.href = 'leave-history.html'; }, 1200);
+    } catch (err) {
+      showAlert('alert-container', 'error', '❌ ' + err.message);
+    } finally {
+      btn.disabled = false;
+      text.textContent = '➕ Submit Request';
+    }
+  });
+</script>
+</body>
+</html>

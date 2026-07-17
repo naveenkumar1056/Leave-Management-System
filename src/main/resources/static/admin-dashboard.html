@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — LeaveFlow</title>
+  <meta name="description" content="Admin panel — manage all employee leave requests." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-bg"></div>
+
+<!-- Navbar -->
+<nav class="navbar">
+  <div class="navbar-brand">
+    <div class="brand-icon">🌿</div>
+    <span>LeaveFlow</span>
+  </div>
+  <div class="navbar-links">
+    <a href="admin-dashboard.html" class="nav-link-active"><span>All Requests</span></a>
+  </div>
+  <button class="btn-logout" id="logout-btn">🚪 Logout</button>
+</nav>
+
+<div class="page-container">
+  <!-- Hero -->
+  <div class="dashboard-hero">
+    <div class="dashboard-hero-content">
+      <h2>Admin Control Panel 🛡️</h2>
+      <p>Review and manage all employee leave requests.</p>
+      <div class="user-role">Administrator</div>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid">
+    <div class="stat-card stat-card--primary">
+      <div class="stat-icon stat-icon--primary">📋</div>
+      <div class="stat-value" id="stat-total">—</div>
+      <div class="stat-label">Total Requests</div>
+    </div>
+    <div class="stat-card stat-card--warning">
+      <div class="stat-icon stat-icon--warning">⏳</div>
+      <div class="stat-value" id="stat-pending">—</div>
+      <div class="stat-label">Pending</div>
+    </div>
+    <div class="stat-card stat-card--success">
+      <div class="stat-icon stat-icon--success">✅</div>
+      <div class="stat-value" id="stat-approved">—</div>
+      <div class="stat-label">Approved</div>
+    </div>
+    <div class="stat-card stat-card--danger">
+      <div class="stat-icon stat-icon--danger">❌</div>
+      <div class="stat-value" id="stat-rejected">—</div>
+      <div class="stat-label">Rejected</div>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div style="display:flex;gap:10px;margin-bottom:24px;flex-wrap:wrap;align-items:center;">
+    <span class="stat-label" style="margin:0;padding-right:4px;">Filter:</span>
+    <button class="btn btn-secondary btn-sm filter-btn active-filter" data-filter="ALL">All</button>
+    <button class="btn btn-secondary btn-sm filter-btn" data-filter="PENDING">Pending</button>
+    <button class="btn btn-secondary btn-sm filter-btn" data-filter="APPROVED">Approved</button>
+    <button class="btn btn-secondary btn-sm filter-btn" data-filter="REJECTED">Rejected</button>
+    <div style="margin-left:auto;">
+      <button class="btn btn-secondary btn-sm" id="refresh-btn">🔄 Refresh</button>
+    </div>
+  </div>
+
+  <!-- Alert for actions -->
+  <div id="action-alert"></div>
+
+  <!-- Table -->
+  <div id="table-container">
+    <div class="loader-container">
+      <div class="loader"></div>
+      <div class="loader-text">Loading all leave requests…</div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  requireAuth('ADMIN');
+  document.getElementById('logout-btn').addEventListener('click', logout);
+
+  let allLeaves    = [];
+  let currentFilter = 'ALL';
+
+  function renderTable(filter) {
+    const data = filter === 'ALL' ? allLeaves : allLeaves.filter(l => l.status === filter);
+    const container = document.getElementById('table-container');
+
+    if (data.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state">
+          <div class="empty-state-icon">📭</div>
+          <p>No ${filter === 'ALL' ? '' : filter.toLowerCase() + ' '}requests found.</p>
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="table-container">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Employee</th>
+              <th>Leave Type</th>
+              <th>Start Date</th>
+              <th>End Date</th>
+              <th>Days</th>
+              <th>Reason</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="leave-tbody">
+            ${data.map((l, i) => {
+              const days = Math.round((new Date(l.endDate) - new Date(l.startDate)) / 86400000) + 1;
+              const isPending = l.status === 'PENDING';
+              return `
+                <tr id="row-${l.id}">
+                  <td>${i + 1}</td>
+                  <td><strong>${l.employeeName}</strong></td>
+                  <td>${l.leaveType}</td>
+                  <td>${formatDate(l.startDate)}</td>
+                  <td>${formatDate(l.endDate)}</td>
+                  <td>${days}d</td>
+                  <td>${l.reason}</td>
+                  <td><span class="badge badge-${l.status}" id="badge-${l.id}">${l.status}</span></td>
+                  <td>
+                    <div class="action-buttons">
+                      ${isPending ? `
+                        <button class="btn btn-success btn-sm" onclick="handleDecision(${l.id},'approve')" id="approve-${l.id}">✅ Approve</button>
+                        <button class="btn btn-danger  btn-sm" onclick="handleDecision(${l.id},'reject')"  id="reject-${l.id}">❌ Reject</button>
+                      ` : `<span style="color:var(--text-muted);font-size:0.8rem;">Decided</span>`}
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+  }
+
+  async function handleDecision(id, action) {
+    clearAlert('action-alert');
+    const approveBtn = document.getElementById('approve-' + id);
+    const rejectBtn  = document.getElementById('reject-'  + id);
+    if (approveBtn) approveBtn.disabled = true;
+    if (rejectBtn)  rejectBtn.disabled  = true;
+
+    try {
+      const updated = await apiFetch(`/api/admin/leaves/${id}/${action}`, { method: 'PUT' });
+      showAlert('action-alert', 'success', `✅ Leave request ${action === 'approve' ? 'approved' : 'rejected'} successfully.`);
+
+      // Update in-memory + re-render
+      const idx = allLeaves.findIndex(l => l.id === id);
+      if (idx !== -1) allLeaves[idx] = updated;
+
+      updateStats();
+      renderTable(currentFilter);
+    } catch (err) {
+      showAlert('action-alert', 'error', '❌ Failed: ' + err.message);
+      if (approveBtn) approveBtn.disabled = false;
+      if (rejectBtn)  rejectBtn.disabled  = false;
+    }
+  }
+
+  function updateStats() {
+    document.getElementById('stat-total').textContent    = allLeaves.length;
+    document.getElementById('stat-pending').textContent  = allLeaves.filter(l => l.status === 'PENDING').length;
+    document.getElementById('stat-approved').textContent = allLeaves.filter(l => l.status === 'APPROVED').length;
+    document.getElementById('stat-rejected').textContent = allLeaves.filter(l => l.status === 'REJECTED').length;
+  }
+
+  // Filter buttons
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active-filter'));
+      btn.classList.add('active-filter');
+      currentFilter = btn.dataset.filter;
+      renderTable(currentFilter);
+    });
+  });
+
+  document.getElementById('refresh-btn').addEventListener('click', loadAll);
+
+  async function loadAll() {
+    document.getElementById('table-container').innerHTML = `
+      <div class="loader-container">
+        <div class="loader"></div>
+        <div class="loader-text">Loading…</div>
+      </div>`;
+    try {
+      allLeaves = await apiFetch('/api/admin/leaves');
+      updateStats();
+      renderTable(currentFilter);
+    } catch (err) {
+      document.getElementById('table-container').innerHTML =
+        `<div class="alert alert-error">❌ Failed to load: ${err.message}</div>`;
+    }
+  }
+
+  loadAll();
+</script>
+
+<style>
+  .active-filter {
+    background: rgba(99,102,241,0.15) !important;
+    border-color: var(--primary) !important;
+    color: var(--primary) !important;
+  }
+</style>
+</body>
+</html>

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Dashboard — LeaveFlow</title>
+  <meta name="description" content="Employee dashboard — manage your leave requests." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+<div class="app-bg"></div>
+
+<!-- Navbar -->
+<nav class="navbar" id="navbar">
+  <div class="navbar-brand">
+    <div class="brand-icon">🌿</div>
+    <span>LeaveFlow</span>
+  </div>
+  <div class="navbar-links">
+    <a href="employee-dashboard.html" class="nav-link-active"><span>Dashboard</span></a>
+    <a href="apply-leave.html"><span>Apply Leave</span></a>
+    <a href="leave-history.html"><span>My History</span></a>
+  </div>
+  <button class="btn-logout" id="logout-btn">🚪 Logout</button>
+</nav>
+
+<!-- Page Content -->
+<div class="page-container">
+  <!-- Hero Welcome Banner -->
+  <div class="dashboard-hero">
+    <div class="dashboard-hero-content">
+      <h2>Welcome back, <span id="user-name">—</span> 👋</h2>
+      <p>Here's a snapshot of your leave activity.</p>
+      <div class="user-role" id="user-role-badge">Employee</div>
+    </div>
+    <div class="dashboard-actions">
+      <a href="apply-leave.html" class="btn btn-primary">➕ Apply for Leave</a>
+      <a href="leave-history.html" class="btn btn-secondary">📋 View History</a>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid" id="stats-grid">
+    <div class="stat-card stat-card--primary">
+      <div class="stat-icon stat-icon--primary">📋</div>
+      <div class="stat-value" id="stat-total">—</div>
+      <div class="stat-label">Total Requests</div>
+    </div>
+    <div class="stat-card stat-card--warning">
+      <div class="stat-icon stat-icon--warning">⏳</div>
+      <div class="stat-value" id="stat-pending">—</div>
+      <div class="stat-label">Pending</div>
+    </div>
+    <div class="stat-card stat-card--success">
+      <div class="stat-icon stat-icon--success">✅</div>
+      <div class="stat-value" id="stat-approved">—</div>
+      <div class="stat-label">Approved</div>
+    </div>
+    <div class="stat-card stat-card--danger">
+      <div class="stat-icon stat-icon--danger">❌</div>
+      <div class="stat-value" id="stat-rejected">—</div>
+      <div class="stat-label">Rejected</div>
+    </div>
+  </div>
+
+  <!-- Quick Actions -->
+  <div class="section-header">
+    <span class="section-title">Quick Actions</span>
+  </div>
+  <div class="action-card-grid">
+    <a href="apply-leave.html" class="action-card">
+      <div class="action-card-icon action-card-icon--primary">➕</div>
+      <h3>Apply for Leave</h3>
+      <p>Submit a new leave request with type, dates, and reason.</p>
+      <div class="action-card-arrow">→</div>
+    </a>
+    <a href="leave-history.html" class="action-card">
+      <div class="action-card-icon action-card-icon--info">📋</div>
+      <h3>Leave History</h3>
+      <p>View all your past and current leave applications.</p>
+      <div class="action-card-arrow">→</div>
+    </a>
+  </div>
+
+  <!-- Recent Leaves -->
+  <div class="section-header" style="margin-top:40px;">
+    <span class="section-title">Recent Requests</span>
+    <a href="leave-history.html" class="btn btn-ghost btn-sm">View all →</a>
+  </div>
+
+  <div id="recent-container">
+    <div class="loader-container">
+      <div class="loader"></div>
+      <div class="loader-text">Loading recent leaves…</div>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+<script>
+  requireAuth('EMPLOYEE');
+
+  const user = getUser();
+  document.getElementById('user-name').textContent = user.name;
+  document.getElementById('logout-btn').addEventListener('click', logout);
+
+  async function loadDashboard() {
+    try {
+      const leaves = await apiFetch(`/api/leaves/my/${user.id}`);
+      const total    = leaves.length;
+      const pending  = leaves.filter(l => l.status === 'PENDING').length;
+      const approved = leaves.filter(l => l.status === 'APPROVED').length;
+      const rejected = leaves.filter(l => l.status === 'REJECTED').length;
+
+      document.getElementById('stat-total').textContent    = total;
+      document.getElementById('stat-pending').textContent  = pending;
+      document.getElementById('stat-approved').textContent = approved;
+      document.getElementById('stat-rejected').textContent = rejected;
+
+      // Recent: last 5
+      const recent = leaves.slice(-5).reverse();
+      const container = document.getElementById('recent-container');
+
+      if (recent.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-icon">📭</div>
+            <p>No leave requests yet.</p>
+            <p class="subtitle"><a href="apply-leave.html" class="auth-link">Apply for your first leave →</a></p>
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Leave Type</th>
+                <th>Start Date</th>
+                <th>End Date</th>
+                <th>Reason</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${recent.map(l => `
+                <tr>
+                  <td><strong>${l.leaveType}</strong></td>
+                  <td>${formatDate(l.startDate)}</td>
+                  <td>${formatDate(l.endDate)}</td>
+                  <td>${l.reason}</td>
+                  <td><span class="badge badge-${l.status}">${l.status}</span></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`;
+    } catch (err) {
+      document.getElementById('recent-container').innerHTML =
+        `<div class="alert alert-error">❌ Failed to load leave data: ${err.message}</div>`;
+    }
+  }
+
+  loadDashboard();
+</script>
+</body>
+</html>
